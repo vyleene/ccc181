@@ -37,6 +37,8 @@
                   {% set status_class = "ticket-status-called" %}
                 {% elif ticket.status == "served" %}
                   {% set status_class = "ticket-status-served" %}
+                {% elif ticket.status == "left" %}
+                  {% set status_class = "ticket-status-left" %}
                 {% else %}
                   {% set status_class = "ticket-status-no-show" %}
                 {% endif %}
@@ -49,10 +51,12 @@
               <div class="ticket-position-panel h-100 p-2">
                 <p class="text-secondary small text-uppercase fw-semibold mb-1">Your position</p>
                 <p id="ticket-position" class="ticket-position mb-0">
-                  {% if ahead == 0 %}
-                    <strong>You're next</strong>
+                  {% if ticket.status == "waiting" and position is not none %}
+                    <strong>You are number {{ position }} of {{ in_line }} in line{% if position == 1 %}. You're next!{% endif %}</strong>
+                  {% elif ticket.status == "called" %}
+                    <strong>Please go to the laundry area.</strong>
                   {% else %}
-                    <strong>{{ ahead }} {{ "person" if ahead == 1 else "people" }} ahead</strong>
+                    <strong>No longer in line.</strong>
                   {% endif %}
                 </p>
               </div>
@@ -151,13 +155,17 @@
 
   updateNotificationControls();
 
-  function updatePosition(ahead) {
-    if (ahead === 0) {
-      positionText.innerHTML = "<strong>You're next</strong>";
-      return;
+  function updatePosition(position, inLine, status) {
+    let message = "No longer in line.";
+    if (status === "waiting" && position !== null && inLine !== null) {
+      message = `You are number ${position} of ${inLine} in line`;
+      if (position === 1) {
+        message += ". You're next!";
+      }
+    } else if (status === "called") {
+      message = "Please go to the laundry area.";
     }
-    const label = ahead === 1 ? "person" : "people";
-    positionText.innerHTML = `<strong>${ahead} ${label} ahead</strong>`;
+    positionText.querySelector("strong").textContent = message;
   }
 
   async function refreshStatus() {
@@ -171,19 +179,21 @@
         "waiting": "Waiting",
         "called": "Called",
         "served": "Served",
-        "no-show": "No-show"
+        "no-show": "No-show",
+        "left": "Left"
       };
       const statusClasses = [
         "ticket-status-waiting",
         "ticket-status-called",
         "ticket-status-served",
-        "ticket-status-no-show"
+        "ticket-status-no-show",
+        "ticket-status-left"
       ];
 
       statusBadge.textContent = statusLabels[data.status] || data.status;
       statusBadge.classList.remove(...statusClasses);
       statusBadge.classList.add(`ticket-status-${data.status}`);
-      updatePosition(data.ahead);
+      updatePosition(data.position, data.in_line, data.status);
 
       if (previousStatus === "waiting" && data.status === "called") {
         notifyCalled();

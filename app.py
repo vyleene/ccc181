@@ -20,7 +20,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
-from queries import waiting_list
+from queries import queue_position, waiting_list
 
 load_dotenv()
 
@@ -82,20 +82,6 @@ def active_services():
     """Return services currently available to residents."""
     statement = db.select(Service).filter_by(active=True).order_by(Service.name)
     return db.session.scalars(statement).all()
-
-
-def people_ahead(ticket):
-    """Count earlier waiting tickets for the same service."""
-    statement = (
-        db.select(func.count())
-        .select_from(Ticket)
-        .where(
-            Ticket.service_id == ticket.service_id,
-            Ticket.status == "waiting",
-            Ticket.created_at < ticket.created_at,
-        )
-    )
-    return db.session.scalar(statement)
 
 
 def session_ticket():
@@ -205,11 +191,13 @@ def join():
 def ticket(ticket_id):
     """Show a resident's ticket and position in line."""
     current_ticket = db.get_or_404(Ticket, ticket_id)
+    position, in_line = queue_position(current_ticket.id)
     return render_template(
         "ticket.html",
         ticket=current_ticket,
         service=current_ticket.service,
-        ahead=people_ahead(current_ticket),
+        position=position,
+        in_line=in_line,
     )
 
 
@@ -217,9 +205,11 @@ def ticket(ticket_id):
 def ticket_status(ticket_id):
     """Return the current ticket status and position as JSON."""
     current_ticket = db.get_or_404(Ticket, ticket_id)
+    position, in_line = queue_position(current_ticket.id)
     return {
         "status": current_ticket.status,
-        "ahead": people_ahead(current_ticket),
+        "position": position,
+        "in_line": in_line,
     }
 
 
