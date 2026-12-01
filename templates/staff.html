@@ -110,6 +110,9 @@
                       {% else %}
                         <span class="badge ticket-status-left">Left</span>
                       {% endif %}
+                      {% if ticket.waiting_long %}
+                        <span class="badge bg-warning text-dark">Waiting long</span>
+                      {% endif %}
                     </td>
                     <td>
                       <div class="d-flex justify-content-center gap-2">

@@ -20,7 +20,13 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
-from queries import queue_position, waiting_list
+from queries import (
+    daily_summary,
+    departures_by_service,
+    queue_position,
+    services_today,
+    waiting_list,
+)
 
 load_dotenv()
 
@@ -219,6 +225,7 @@ def leave_queue(ticket_id):
     current_ticket = db.get_or_404(Ticket, ticket_id)
     if current_ticket.status == "waiting":
         current_ticket.status = "left"
+        current_ticket.left_at = func.now()
         db.session.commit()
     if session.get("ticket_id") == ticket_id:
         session.pop("ticket_id", None)
@@ -324,6 +331,17 @@ def staff_dashboard():
     )
 
 
+@app.get("/staff/reports")
+def staff_reports():
+    """Show queue summaries and departures for laundry staff."""
+    return render_template(
+        "reports.html",
+        days=daily_summary(),
+        services=services_today(),
+        departures=departures_by_service(),
+    )
+
+
 @app.post("/staff/tickets/<int:ticket_id>/<action>")
 def staff_action(ticket_id, action):
     """Apply a staff action to the selected ticket."""
@@ -346,6 +364,10 @@ def staff_action(ticket_id, action):
     else:
         current_ticket = db.get_or_404(Ticket, ticket_id)
         current_ticket.status = new_status
+        if new_status == "served":
+            current_ticket.served_at = func.now()
+        else:
+            current_ticket.no_show_at = func.now()
 
     db.session.commit()
     flash(f"Ticket #{current_ticket.id} marked {new_status}.", "info")

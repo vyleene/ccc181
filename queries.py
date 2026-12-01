@@ -11,7 +11,12 @@ WAITING_LIST = text("""
            u.mobile_number,
            s.name AS service,
            t.status,
-           t.created_at
+           t.created_at,
+           t.status = 'waiting' AND t.created_at < now() - (
+               SELECT AVG(called_at - created_at)
+               FROM tickets
+               WHERE called_at IS NOT NULL
+           ) AS waiting_long
     FROM tickets t
     JOIN users u ON u.id = t.user_id
     JOIN services s ON s.id = t.service_id
@@ -46,3 +51,67 @@ def queue_position(ticket_id):
     """Return position and total waiting, or (None, None) outside the line."""
     row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
     return (row.position, row.in_line) if row else (None, None)
+
+
+DAILY_SUMMARY = text("""
+    WITH daily AS (
+        SELECT (created_at AT TIME ZONE 'Asia/Manila')::date AS day,
+               COUNT(*) AS joined,
+               COUNT(*) FILTER (WHERE status = 'served') AS served,
+               COUNT(*) FILTER (WHERE status = 'no-show') AS no_show,
+               COUNT(*) FILTER (WHERE status = 'left') AS left_queue
+        FROM tickets
+        WHERE (created_at AT TIME ZONE 'Asia/Manila')::date
+              BETWEEN (now() AT TIME ZONE 'Asia/Manila')::date - 6
+                  AND (now() AT TIME ZONE 'Asia/Manila')::date
+        GROUP BY 1
+    )
+    SELECT day, joined, served, no_show, left_queue,
+           ROUND(100.0 * served / joined, 1) AS served_pct
+    FROM daily
+    ORDER BY day DESC
+""")
+
+
+def daily_summary():
+    """Summarize tickets by their local join date over the last seven days."""
+    return db.session.execute(DAILY_SUMMARY).mappings().all()
+
+
+SERVICES_TODAY = text("""
+    SELECT s.name,
+           COUNT(t.id) AS tickets,
+           AVG(t.called_at - t.created_at) AS avg_wait
+    FROM services s
+    LEFT JOIN tickets t
+           ON t.service_id = s.id
+          AND (t.created_at AT TIME ZONE 'Asia/Manila')::date
+              = (now() AT TIME ZONE 'Asia/Manila')::date
+    GROUP BY s.id, s.name
+    ORDER BY tickets DESC, s.name, s.id
+""")
+
+
+def services_today():
+    """Include every laundry service, even those with no tickets today."""
+    return db.session.execute(SERVICES_TODAY).mappings().all()
+
+
+DEPARTURES_BY_SERVICE = text("""
+    SELECT (t.left_at AT TIME ZONE 'Asia/Manila')::date AS day,
+           s.name AS service,
+           COUNT(*) AS left_queue
+    FROM tickets t
+    JOIN services s ON s.id = t.service_id
+    WHERE t.status = 'left'
+      AND (t.left_at AT TIME ZONE 'Asia/Manila')::date
+          BETWEEN (now() AT TIME ZONE 'Asia/Manila')::date - 6
+              AND (now() AT TIME ZONE 'Asia/Manila')::date
+    GROUP BY 1, s.id, s.name
+    ORDER BY day DESC, s.name, s.id
+""")
+
+
+def departures_by_service():
+    """Count departures by local leave date and service for Mang Ernie."""
+    return db.session.execute(DEPARTURES_BY_SERVICE).mappings().all()
