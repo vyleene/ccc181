@@ -2,7 +2,7 @@
 
 from sqlalchemy import text
 
-from models import db
+from models import Ticket, db
 
 
 WAITING_LIST = text("""
@@ -51,6 +51,24 @@ def queue_position(ticket_id):
     """Return position and total waiting, or (None, None) outside the line."""
     row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
     return (row.position, row.in_line) if row else (None, None)
+
+
+def call_next(service_id):
+    """Lock and call the oldest waiting ticket for one laundry service."""
+    statement = (
+        db.select(Ticket)
+        .filter_by(service_id=service_id, status="waiting")
+        .order_by(Ticket.created_at, Ticket.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    ticket = db.session.scalars(statement).first()
+    if ticket is None:
+        return None
+    ticket.status = "called"
+    ticket.called_at = db.func.now()
+    db.session.commit()
+    return ticket
 
 
 DAILY_SUMMARY = text("""

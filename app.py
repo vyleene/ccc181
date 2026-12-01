@@ -20,6 +20,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
+from queries import call_next as call_next_ticket
 from queries import (
     daily_summary,
     departures_by_service,
@@ -41,7 +42,6 @@ migrate = Migrate(app, db)
 PH_TIME = timezone(timedelta(hours=8))
 PAGE_SIZE = 10
 STAFF_ACTIONS = {
-    "call": "called",
     "serve": "served",
     "no-show": "no-show",
 }
@@ -342,6 +342,18 @@ def staff_reports():
     )
 
 
+@app.post("/staff/call-next")
+def call_next():
+    """Call the next waiting resident for the requested laundry service."""
+    service_id = request.form.get("service_id", type=int)
+    ticket = call_next_ticket(service_id) if service_id else None
+    if ticket is None:
+        flash("No one is waiting for that service.", "info")
+    else:
+        flash(f"Ticket #{ticket.id} called.", "info")
+    return redirect(url_for("staff_dashboard", service_id=service_id))
+
+
 @app.post("/staff/tickets/<int:ticket_id>/<action>")
 def staff_action(ticket_id, action):
     """Apply a staff action to the selected ticket."""
@@ -349,25 +361,12 @@ def staff_action(ticket_id, action):
     if new_status is None:
         abort(404)
 
-    if new_status == "called":
-        current_ticket = db.get_or_404(Ticket, ticket_id)
-        if current_ticket.status != "waiting":
-            flash("That ticket is no longer waiting.", "info")
-            return redirect(
-                url_for(
-                    "staff_dashboard",
-                    service_id=request.args.get("service_id", type=int),
-                )
-            )
-        current_ticket.status = new_status
-        current_ticket.called_at = func.now()
+    current_ticket = db.get_or_404(Ticket, ticket_id)
+    current_ticket.status = new_status
+    if new_status == "served":
+        current_ticket.served_at = func.now()
     else:
-        current_ticket = db.get_or_404(Ticket, ticket_id)
-        current_ticket.status = new_status
-        if new_status == "served":
-            current_ticket.served_at = func.now()
-        else:
-            current_ticket.no_show_at = func.now()
+        current_ticket.no_show_at = func.now()
 
     db.session.commit()
     flash(f"Ticket #{current_ticket.id} marked {new_status}.", "info")

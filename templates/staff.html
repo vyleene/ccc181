@@ -18,7 +18,7 @@
 
     <div class="staff-call-card card border-0 rounded-4 bg-white shadow-sm mb-4">
       <div class="card-body p-3 p-md-4">
-        {% if next_ticket %}
+        {% if selected and next_ticket %}
           <div class="row align-items-center g-2">
             <div class="col-md-3 text-center">
               <div class="staff-next-number">#{{ next_ticket.id }}</div>
@@ -37,12 +37,23 @@
               </dl>
             </div>
             <div class="col-md-3 text-center">
-              <form method="post"
-                  action="{{ url_for('staff_action', ticket_id=next_ticket.id, action='call',
-                                     service_id=selected) }}">
+              <form method="post" action="{{ url_for('call_next') }}">
+                <input type="hidden" name="service_id" value="{{ selected }}">
                 <button class="btn btn-laundry btn-lg px-4" type="submit">Call Next</button>
               </form>
             </div>
+          </div>
+        {% elif not selected %}
+          <h2 class="h4 fw-bold mb-3">Call next by service</h2>
+          <div class="d-flex flex-wrap gap-3">
+            {% for service in services %}
+              <form method="post" action="{{ url_for('call_next') }}">
+                <input type="hidden" name="service_id" value="{{ service.id }}">
+                <button class="btn btn-laundry btn-lg" type="submit">Call next: {{ service.name }}</button>
+              </form>
+            {% else %}
+              <p class="text-secondary mb-0">No laundry services available.</p>
+            {% endfor %}
           </div>
         {% else %}
           <div class="staff-empty-state rounded-3 bg-white text-center p-4">
