@@ -24,15 +24,15 @@
               <div class="staff-next-number">#{{ next_ticket.id }}</div>
             </div>
             <div class="col-md-6">
-              <h2 class="h4 fw-bold mb-3">{{ next_ticket.user.name }}</h2>
+              <h2 class="h4 fw-bold mb-3">{{ next_ticket.person }}</h2>
               <dl class="staff-call-details mb-0">
                 <div>
                   <dt>Service</dt>
-                  <dd>{{ next_ticket.service.name }}</dd>
+                  <dd>{{ next_ticket.service }}</dd>
                 </div>
                 <div>
                   <dt>Mobile number</dt>
-                  <dd>{{ next_ticket.user.mobile_number }}</dd>
+                  <dd>{{ next_ticket.mobile_number }}</dd>
                 </div>
               </dl>
             </div>
@@ -95,8 +95,8 @@
                 {% for ticket in page_queue %}
                   <tr>
                     <th class="text-center" scope="row">#{{ ticket.id }}</th>
-                    <td>{{ ticket.user.name }}</td>
-                    <td>{{ ticket.service.name }}</td>
+                    <td>{{ ticket.person }}</td>
+                    <td>{{ ticket.service }}</td>
                     <td>{{ ticket.created_at|local }}</td>
                     <td class="text-center">
                       {% if ticket.status == "waiting" %}

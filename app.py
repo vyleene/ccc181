@@ -20,6 +20,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
+from queries import waiting_list
 
 load_dotenv()
 
@@ -311,21 +312,11 @@ def service_delete(service_id):
 
 @app.get("/staff")
 def staff_dashboard():
-    """Show the staff queue with filtering and pagination."""
+    """Show the active staff queue with filtering and pagination."""
     service_id = request.args.get("service_id", type=int)
     page = max(request.args.get("page", 1, type=int), 1)
 
-    statement = (
-        db.select(Ticket)
-        .where(
-            Ticket.status.in_(["waiting", "called", "served", "no-show", "left"])
-        )
-        .order_by(Ticket.created_at)
-    )
-    if service_id:
-        statement = statement.where(Ticket.service_id == service_id)
-
-    queue = db.session.scalars(statement).all()
+    queue = waiting_list(service_id)
     total_pages = max((len(queue) + PAGE_SIZE - 1) // PAGE_SIZE, 1)
     page = min(page, total_pages)
     start = (page - 1) * PAGE_SIZE
