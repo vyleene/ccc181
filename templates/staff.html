@@ -131,7 +131,7 @@
                             action="{{ url_for('staff_action', ticket_id=ticket.id, action='serve') }}">
                           <button class="btn btn-sm btn-success" type="submit"
                               aria-label="Mark ticket {{ ticket.id }} as served"
-                              {% if ticket.status not in ["waiting", "called"] %}disabled{% endif %}>
+                              {% if ticket.status != "called" %}disabled{% endif %}>
                             Mark as served
                           </button>
                         </form>
@@ -139,7 +139,7 @@
                             action="{{ url_for('staff_action', ticket_id=ticket.id, action='no-show') }}">
                           <button class="btn btn-sm btn-danger" type="submit"
                               aria-label="Mark ticket {{ ticket.id }} as no-show"
-                              {% if ticket.status not in ["waiting", "called"] %}disabled{% endif %}>
+                              {% if ticket.status != "called" %}disabled{% endif %}>
                             No-show
                           </button>
                         </form>

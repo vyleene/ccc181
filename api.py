@@ -1,11 +1,14 @@
-"""LaundryQ REST API read endpoints and shared JSON errors."""
+"""LaundryQ REST API endpoints and shared JSON errors."""
 
-from flask import Blueprint, current_app, request
-from sqlalchemy import func
+import re
+
+from flask import Blueprint, current_app, request, url_for
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import BadRequest, HTTPException, NotFound
 
-from models import Service, Ticket, db
-from queries import queue_position
+from models import Service, Ticket, User, db
+from queries import call_next, change_ticket_status, queue_position
 
 api = Blueprint("api", __name__, url_prefix="/api/v1")
 STATUSES = {"waiting", "called", "served", "no-show", "left"}
@@ -46,6 +49,11 @@ def server_error(error):
 
 def service_json(service):
     return {"id": service.id, "name": service.name, "active": service.active}
+
+
+def resident_json(resident):
+    return {"id": resident.id, "name": resident.name,
+            "mobile_number": resident.mobile_number}
 
 
 def ticket_json(ticket):
@@ -119,6 +127,199 @@ def list_tickets():
 
 @api.get("/tickets/<int:ticket_id>")
 def get_ticket(ticket_id):
-    if ticket_id > 9223372036854775807:
+    return ticket_json(resource(Ticket, ticket_id))
+
+
+def resource(model, resource_id):
+    maximum = 9223372036854775807 if model is Ticket else 2147483647
+    if resource_id > maximum:
         raise NotFound()
-    return ticket_json(db.get_or_404(Ticket, ticket_id))
+    return db.get_or_404(model, resource_id)
+
+
+def json_object():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise BadRequest("Body must be a JSON object.")
+    return data
+
+
+def field_errors(data, allowed, partial=False):
+    errors = {key: "Unknown field." for key in data.keys() - allowed}
+    if partial and not data.keys() & allowed:
+        errors["body"] = "Provide at least one supported field."
+    return errors
+
+
+def validate_resident(data, partial=False):
+    errors = field_errors(data, {"name", "mobile_number"}, partial)
+    if not partial or "name" in data:
+        name = data.get("name")
+        if (not isinstance(name, str) or not name.strip()
+                or len(name.strip()) > 120 or "\x00" in name):
+            errors["name"] = "Required, up to 120 characters, without null characters."
+    if not partial or "mobile_number" in data:
+        mobile = data.get("mobile_number")
+        if not isinstance(mobile, str) or not re.fullmatch(r"09[0-9]{9}", mobile.strip()):
+            errors["mobile_number"] = "Enter 11 digits starting with 09."
+    return errors
+
+
+def validate_ticket(data):
+    errors = validate_resident({key: data[key] for key in ("name", "mobile_number") if key in data})
+    errors.update(field_errors(data, {"name", "mobile_number", "service_id"}))
+    service_id = data.get("service_id")
+    if type(service_id) is not int or not 1 <= service_id <= 2147483647:
+        errors["service_id"] = "Required positive integer."
+    else:
+        service = db.session.get(Service, service_id)
+        if service is None or not service.active:
+            errors["service_id"] = "No such active service."
+    return errors
+
+
+def validate_service(data, partial=False):
+    errors = field_errors(data, {"name", "active"}, partial)
+    if not partial or "name" in data:
+        name = data.get("name")
+        if (not isinstance(name, str) or not name.strip()
+                or len(name.strip()) > 80 or "\x00" in name):
+            errors["name"] = "Required, up to 80 characters, without null characters."
+    if "active" in data and not isinstance(data["active"], bool):
+        errors["active"] = "Must be a boolean."
+    return errors
+
+
+def commit_or_conflict(title):
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return problem(409, title)
+    return None
+
+
+@api.post("/tickets")
+def create_ticket():
+    data = json_object()
+    errors = validate_ticket(data)
+    if errors:
+        return problem(422, "Invalid ticket.", errors)
+    mobile = data["mobile_number"].strip()
+    resident = db.session.scalar(db.select(User).filter_by(mobile_number=mobile))
+    if resident is not None and resident.role != "resident":
+        return problem(422, "Invalid ticket.", {"mobile_number": "Use a resident's mobile number."})
+    if resident is None:
+        resident = User(name=data["name"].strip(), mobile_number=mobile)
+    ticket = Ticket(user=resident, service_id=data["service_id"])
+    db.session.add(ticket)
+    conflict = commit_or_conflict("Queue data changed. Please try again.")
+    if conflict:
+        return conflict
+    return ticket_json(ticket), 201, {"Location": url_for("api.get_ticket", ticket_id=ticket.id)}
+
+
+@api.patch("/tickets/<int:ticket_id>")
+def update_ticket(ticket_id):
+    resource(Ticket, ticket_id)
+    data = json_object()
+    errors = field_errors(data, {"status"})
+    new_status = data.get("status")
+    if not isinstance(new_status, str) or new_status not in STATUSES:
+        errors["status"] = f"Required, one of {sorted(STATUSES)}."
+    if errors:
+        return problem(422, "Invalid change.", errors)
+    try:
+        ticket = change_ticket_status(ticket_id, new_status)
+    except ValueError as error:
+        db.session.rollback()
+        return problem(409, str(error))
+    if ticket is None:
+        raise NotFound()
+    return ticket_json(ticket)
+
+
+@api.delete("/tickets/<int:ticket_id>")
+def delete_ticket(ticket_id):
+    db.session.delete(resource(Ticket, ticket_id))
+    db.session.commit()
+    return "", 204
+
+
+@api.post("/services/<int:service_id>/call-next")
+def api_call_next(service_id):
+    resource(Service, service_id)
+    ticket = call_next(service_id)
+    if ticket is None:
+        return problem(409, "No one is waiting for this service.")
+    return ticket_json(ticket)
+
+
+@api.get("/services/<int:service_id>")
+def get_service(service_id):
+    return service_json(resource(Service, service_id))
+
+
+@api.post("/services")
+def create_service():
+    data = json_object()
+    errors = validate_service(data)
+    if errors:
+        return problem(422, "Invalid service.", errors)
+    service = Service(name=data["name"].strip(), active=data.get("active", True))
+    db.session.add(service)
+    conflict = commit_or_conflict("A service with that name already exists.")
+    if conflict:
+        return conflict
+    return service_json(service), 201, {"Location": url_for("api.get_service", service_id=service.id)}
+
+
+@api.patch("/services/<int:service_id>")
+def update_service(service_id):
+    service = resource(Service, service_id)
+    data = json_object()
+    errors = validate_service(data, partial=True)
+    if errors:
+        return problem(422, "Invalid service.", errors)
+    if "name" in data:
+        service.name = data["name"].strip()
+    if "active" in data:
+        service.active = data["active"]
+    conflict = commit_or_conflict("A service with that name already exists.")
+    if conflict:
+        return conflict
+    return service_json(service)
+
+
+@api.get("/residents")
+def list_residents():
+    statement = db.select(User).filter_by(role="resident")
+    query = request.args.get("q")
+    if query is not None:
+        query = query.strip()
+        if not query or len(query) > 120 or "\x00" in query:
+            raise BadRequest("'q' must contain 1 to 120 characters, without null characters.")
+        statement = statement.where(or_(
+            User.name.icontains(query, autoescape=True),
+            User.mobile_number.contains(query, autoescape=True),
+        ))
+    return paged(statement.order_by(User.name, User.id), resident_json)
+
+
+@api.patch("/residents/<int:resident_id>")
+def update_resident(resident_id):
+    resident = resource(User, resident_id)
+    if resident.role != "resident":
+        raise NotFound()
+    data = json_object()
+    errors = validate_resident(data, partial=True)
+    if errors:
+        return problem(422, "Invalid resident.", errors)
+    if "name" in data:
+        resident.name = data["name"].strip()
+    if "mobile_number" in data:
+        resident.mobile_number = data["mobile_number"].strip()
+    conflict = commit_or_conflict("That mobile number is already in use.")
+    if conflict:
+        return conflict
+    return resident_json(resident)

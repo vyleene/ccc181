@@ -16,13 +16,13 @@ from flask import (
     url_for,
 )
 from flask_migrate import Migrate
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from api import api
 from models import Service, Ticket, User, db
 from queries import call_next as call_next_ticket
 from queries import (
+    change_ticket_status,
     daily_summary,
     departures_by_service,
     queue_position,
@@ -224,11 +224,14 @@ def ticket_status(ticket_id):
 @app.post("/queue/<int:ticket_id>/leave")
 def leave_queue(ticket_id):
     """Mark a waiting ticket as left without deleting its history."""
-    current_ticket = db.get_or_404(Ticket, ticket_id)
-    if current_ticket.status == "waiting":
-        current_ticket.status = "left"
-        current_ticket.left_at = func.now()
-        db.session.commit()
+    try:
+        current_ticket = change_ticket_status(ticket_id, "left")
+    except ValueError as error:
+        db.session.rollback()
+        flash(str(error), "info")
+        return redirect(url_for("ticket", ticket_id=ticket_id))
+    if current_ticket is None:
+        abort(404)
     if session.get("ticket_id") == ticket_id:
         session.pop("ticket_id", None)
 
@@ -363,15 +366,15 @@ def staff_action(ticket_id, action):
     if new_status is None:
         abort(404)
 
-    current_ticket = db.get_or_404(Ticket, ticket_id)
-    current_ticket.status = new_status
-    if new_status == "served":
-        current_ticket.served_at = func.now()
+    try:
+        current_ticket = change_ticket_status(ticket_id, new_status)
+    except ValueError as error:
+        db.session.rollback()
+        flash(str(error), "info")
     else:
-        current_ticket.no_show_at = func.now()
-
-    db.session.commit()
-    flash(f"Ticket #{current_ticket.id} marked {new_status}.", "info")
+        if current_ticket is None:
+            abort(404)
+        flash(f"Ticket #{ticket_id} marked {new_status}.", "info")
     return redirect(
         url_for(
             "staff_dashboard",

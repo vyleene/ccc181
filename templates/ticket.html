@@ -79,7 +79,7 @@
           </div>
         </div>
 
-        {% if ticket.status in ["waiting", "called"] %}
+        {% if ticket.status == "waiting" %}
           <form id="leave-queue-form" class="ticket-action" method="post"
               action="{{ url_for('leave_queue', ticket_id=ticket.id) }}">
             <button class="btn btn-danger btn-lg w-100" type="submit">Leave the queue</button>
@@ -201,7 +201,7 @@
       previousStatus = data.status;
 
       if (leaveQueueForm) {
-        leaveQueueForm.hidden = !["waiting", "called"].includes(data.status);
+        leaveQueueForm.hidden = data.status !== "waiting";
       }
     } catch (err) {
       console.warn("Could not refresh status", err);

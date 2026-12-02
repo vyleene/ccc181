@@ -5,6 +5,37 @@ from sqlalchemy import text
 from models import Ticket, db
 
 
+NEXT = {
+    "waiting": {"called", "left"},
+    "called": {"served", "no-show", "waiting"},
+}
+
+
+def change_ticket_status(ticket_id, new_status):
+    """Apply the same locked status transition for web and API requests."""
+    ticket = db.session.scalar(
+        db.select(Ticket)
+        .where(Ticket.id == ticket_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if ticket is None:
+        return None
+    if new_status not in NEXT.get(ticket.status, set()):
+        raise ValueError(f"Cannot go from {ticket.status} to {new_status}.")
+    ticket.status = new_status
+    if new_status == "waiting":
+        ticket.called_at = None
+    else:
+        timestamp = {
+            "called": "called_at", "served": "served_at",
+            "no-show": "no_show_at", "left": "left_at",
+        }[new_status]
+        setattr(ticket, timestamp, db.func.now())
+    db.session.commit()
+    return ticket
+
+
 WAITING_LIST = text("""
     SELECT t.id,
            u.name AS person,
