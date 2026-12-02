@@ -258,6 +258,11 @@ The hardest part this week was making Call next safe when two staff members use 
 let both requests select the same resident. I used `FOR UPDATE SKIP LOCKED` to lock the selected ticket until the transaction commits, and checked the
 behavior with two psql sessions.
 
+One thing I would change in the API before the Flutter app starts using it
+in the next activity is to calculate all ticket-list positions in one query
+instead of running a separate position query for each ticket. This would
+reduce database round trips as the queue grows and the app refreshes its data.
+
 ## Declaration
 
 - [ ] No generative AI tools were used in preparing this submission.
