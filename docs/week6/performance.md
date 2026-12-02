@@ -51,12 +51,3 @@ The plan changed from a sequential scan to a bitmap scan using
 `ix_tickets_waiting`; execution fell from **22.117 ms to 4.248 ms** (about
 5.2 times faster in this run). Both plans return 6,663 rows and sort by
 `created_at, id`.
-
-[Migration](../../migrations/versions/2ddf7963ad07_add_ticket_indexes.py) adds
-`ix_tickets_user_id`, `ix_tickets_created_at`, and the partial
-`ix_tickets_waiting (service_id, created_at) WHERE status = 'waiting'`.
-Reviewed and applied through Flask-Migrate.
-
-Rebuilt with `docker compose down -v`, `docker compose up -d`, migration
-upgrade, and seed. All three indexes were recreated; `flask db check` found
-no schema differences. Final data: 0 residents, 0 tickets, 3 seeded services.
