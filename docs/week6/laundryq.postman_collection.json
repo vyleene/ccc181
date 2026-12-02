@@ -1,0 +1,953 @@
+{
+  "info": {
+    "name": "LaundryQ",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run all requests in order. Each run creates a uniquely named service and resident, deletes its ticket, and disables its service. No existing records are changed. Set base_url to your Flask server."
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:5000",
+      "type": "string"
+    },
+    {
+      "key": "run_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "service_name",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resident_name",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "mobile_number",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "service_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ticket_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resident_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Create service",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"{{service_name}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const run = Date.now() + '-' + Math.floor(Math.random() * 1000000);",
+              "pm.collectionVariables.set('run_id', run);",
+              "pm.collectionVariables.set('service_name', 'Postman LaundryQ ' + run);",
+              "pm.collectionVariables.set('resident_name', 'Postman Resident ' + run);",
+              "pm.collectionVariables.set('mobile_number', '09' + Math.floor(100000000 + Math.random() * 900000000));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => { pm.response.to.have.status(201); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body).to.have.all.keys('id','name','active'); pm.expect(body.name).to.eql(pm.collectionVariables.get('service_name')); pm.expect(body.active).to.eql(true); });",
+              "pm.collectionVariables.set('service_id', body.id);",
+              "pm.test(\"Location header\", () => { pm.expect(pm.response.headers.get('Location')).to.eql('/api/v1/services/' + body.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Reject invalid service",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"\",\n  \"active\": \"yes\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => { pm.response.to.have.status(422); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(422); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.errors).to.have.property('name'); pm.expect(body.errors).to.have.property('active'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 List services",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body).to.have.all.keys('items','total','limit','offset'); pm.expect(body.items).to.be.an('array'); pm.expect(body.items.length).to.be.at.most(body.limit); pm.expect(body.items.every(s => s.active === true)).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Reject service filter",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services?active=invalid"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => { pm.response.to.have.status(400); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(400); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.include('active'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Read service",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services/{{service_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('service_id'))); pm.expect(body.name).to.eql(pm.collectionVariables.get('service_name')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Missing service",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services/0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => { pm.response.to.have.status(404); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(404); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql('Not Found'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Rename service",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services/{{service_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"{{service_name}} updated\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.name).to.eql(pm.collectionVariables.get('service_name') + ' updated'); pm.expect(body.active).to.eql(true); });",
+              "pm.collectionVariables.set('service_name', body.name);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Reject service change",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services/{{service_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"active\": \"yes\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => { pm.response.to.have.status(422); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(422); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.errors.active).to.eql('Must be a boolean.'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Create ticket",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"{{resident_name}}\",\n  \"mobile_number\": \"{{mobile_number}}\",\n  \"service_id\": {{service_id}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => { pm.response.to.have.status(201); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.status).to.eql('waiting'); pm.expect(body.position).to.eql(1); pm.expect(body.in_line).to.eql(1); pm.expect(body.person).to.eql(pm.collectionVariables.get('resident_name')); pm.expect(body.service_id).to.eql(Number(pm.collectionVariables.get('service_id'))); pm.expect(body).not.to.have.property('mobile_number'); pm.expect(body.created_at).to.match(/(?:Z|[+-]\\d{2}:\\d{2})$/); });",
+              "pm.collectionVariables.set('ticket_id', body.id);",
+              "pm.test(\"Location header\", () => { pm.expect(pm.response.headers.get('Location')).to.eql('/api/v1/tickets/' + body.id); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Reject invalid ticket",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"\",\n  \"mobile_number\": \"bad\",\n  \"service_id\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => { pm.response.to.have.status(422); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(422); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.errors).to.have.all.keys('name','mobile_number','service_id'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 List waiting tickets",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets?status=waiting&service_id={{service_id}}&limit=2&offset=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.total).to.eql(1); pm.expect(body.limit).to.eql(2); pm.expect(body.offset).to.eql(0); pm.expect(body.items).to.have.lengthOf(1); pm.expect(body.items[0].id).to.eql(Number(pm.collectionVariables.get('ticket_id'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Reject ticket filter",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets?status=nope"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => { pm.response.to.have.status(400); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(400); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql(\"Unknown status 'nope'.\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Read ticket",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('ticket_id'))); pm.expect(body.status).to.eql('waiting'); pm.expect(body.position).to.eql(1); pm.expect(body.in_line).to.eql(1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 Missing ticket",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets/0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => { pm.response.to.have.status(404); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(404); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql('Not Found'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 Reject waiting to served",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"served\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => { pm.response.to.have.status(409); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(409); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql('Cannot go from waiting to served.'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 Call next",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services/{{service_id}}/call-next"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('ticket_id'))); pm.expect(body.status).to.eql('called'); pm.expect(body.called_at).to.be.a('string'); pm.expect(body.position).to.eql(null); pm.expect(body.in_line).to.eql(null); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 Empty queue",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services/{{service_id}}/call-next"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => { pm.response.to.have.status(409); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(409); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql('No one is waiting for this service.'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 Serve ticket",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"served\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.status).to.eql('served'); pm.expect(body.served_at).to.be.a('string'); pm.expect(body.position).to.eql(null); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 Find resident",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/residents?q={{mobile_number}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.total).to.eql(1); pm.expect(body.items).to.have.lengthOf(1); pm.expect(body.items[0]).to.have.all.keys('id','name','mobile_number'); pm.expect(body.items[0].mobile_number).to.eql(pm.collectionVariables.get('mobile_number')); });",
+              "pm.collectionVariables.set('resident_id', body.items[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 Reject resident paging",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/residents?limit=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => { pm.response.to.have.status(400); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(400); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.include('limit'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21 Correct resident",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/residents/{{resident_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"{{resident_name}} corrected\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('resident_id'))); pm.expect(body.name).to.eql(pm.collectionVariables.get('resident_name') + ' corrected'); pm.expect(body.mobile_number).to.eql(pm.collectionVariables.get('mobile_number')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22 Reject resident change",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/residents/{{resident_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"mobile_number\": \"bad\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => { pm.response.to.have.status(422); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(422); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.errors.mobile_number).to.eql('Enter 11 digits starting with 09.'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "23 Delete ticket",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => { pm.response.to.have.status(204); });",
+              "pm.test(\"Empty body\", () => { pm.expect(pm.response.text()).to.eql(''); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24 Delete missing ticket",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => { pm.response.to.have.status(404); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(404); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql('Not Found'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 Reject malformed JSON",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets",
+        "body": {
+          "mode": "raw",
+          "raw": "{",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => { pm.response.to.have.status(400); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(400); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql('Body must be a JSON object.'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26 Unknown API path",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/not-a-resource"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => { pm.response.to.have.status(404); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(404); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql('Not Found'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "27 Wrong method",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/tickets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 405\", () => { pm.response.to.have.status(405); });",
+              "const body = pm.response.json();",
+              "pm.test(\"JSON error\", () => { pm.expect(body.status).to.eql(405); pm.expect(body.title).to.be.a('string').and.not.empty; pm.expect(body.title).to.eql('Method Not Allowed'); pm.expect(pm.response.headers.get('Allow')).to.include('GET'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "28 Disable test service",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/services/{{service_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"active\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test(\"Response body\", () => { pm.expect(body.active).to.eql(false); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
