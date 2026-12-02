@@ -16,28 +16,36 @@ limited study time.
 
 | ID | Requirement | Priority | Stores data? | Status |
 | --- | --- | --- | --- | --- |
-| FR-01 ★ | A resident can join a queue for a specific laundry service by entering their name and mobile number. | Must | Yes | Built (Week 3) |
-| FR-02 | A resident can see their ticket number, current status, how many people are ahead of them. | Must | Yes | Built (Week 3) |
+| FR-01 ★ | A resident can join a queue for a specific laundry service by entering their name and mobile number. | Must | Yes | This week |
+| FR-02 | A resident can see their ticket number, current status, and their position out of the total waiting for their laundry service. | Must | Yes | This week |
 | FR-03 ★ | A resident can receive a visible alert when they are called | Must | Yes | Later |
-| FR-04 | A resident can leave the queue before being served. | Must | Yes | Built (Week 3) |
-| FR-05 | A staff member can see the active queue in ticket order, including each resident's name, laundry service, and status. | Must | Yes | Built (Week 3) |
-| FR-06 ★ | A staff member can call the next waiting resident for the selected laundry service. | Must | Yes | Built (Week 3) |
-| FR-07 | A staff member can mark a called ticket as served or no-show. | Must | Yes | Built (Week 3) |
+| FR-04 | A resident can leave the queue before being served. | Must | Yes | This week |
+| FR-05 | A staff member can see the active queue in ticket order, including each resident's name, laundry service, and status. | Must | Yes | This week |
+| FR-06 ★ | A staff member can call the next waiting resident for the selected laundry service. | Must | Yes | This week |
+| FR-07 | A staff member can mark a called ticket as served or no-show. | Must | Yes | This week |
 | FR-08 ★ | A staff member can add, rename, and switch off a laundry service. | Must | Yes | This week |
-| FR-09 | A staff member can see how many residents left before being served, per service and per day. | Should | Yes | Later |
+| FR-09 | A staff member can see how many residents left before being served, per service and per day. | Should | Yes | This week |
 | FR-10 | A senior citizen or person with a disability can join a priority laundry lane that is served first. | No | Yes | Out-of-scope |
 | FR-11 | A resident can switch the queue screens to a larger text size. | No | No | Out-of-scope |
-| FR-12 | A resident can receive a confirmation containing their ticket number after joining the queue. | Should | Yes | Built (Week 3) |
+| FR-12 | A resident can receive a confirmation containing their ticket number after joining the queue. | Should | Yes | This week |
+| FR-13 | A staff member can list resident records and correct a resident's name or mobile number entered by mistake. | Should | Yes | This week |
+| FR-14 | A staff member can permanently delete a ticket created by mistake; ordinary departures keep the ticket with status left for reports. | Should | Yes | This week |
+
+*This week* means selected for the Week 6 query and API work, including
+extensions to flows built in earlier weeks; it does not mean the feature is
+already complete. See the [Week 6 plan](week6/plan.md). FR-13 covers the
+additional resident resource backed by the existing `users` table. FR-14
+makes the existing mistaken-ticket deletion workflow explicit.
 
 ## Non-functional requirements
 
-| ID | Requirement | Category | Priority |
-| --- | --- | --- | --- |
-| NFR-01 | No active ticket or service is lost when the application or database restarts. | Reliability | Must |
-| NFR-02 | Two residents can never receive the same ticket number, even if they join at the same moment. | Data integrity | Must |
-| NFR-03 | The My place screen loads in under 2 seconds on a mobile-data connection in a normal test run. | Performance | Should |
-| NFR-04 | Every resident and staff screen scores at least 90 in the Lighthouse accessibility check. | Accessibility | Must |
-| NFR-05 | No password, production credential, or secret key is stored in the repository. | Security | Must |
+| ID | Requirement | Category | Priority | Status |
+| --- | --- | --- | --- | --- |
+| NFR-01 | No active ticket or service is lost when the application or database restarts. | Reliability | Must | This week |
+| NFR-02 | Two residents can never receive the same ticket number, even if they join at the same moment. | Data integrity | Must | This week |
+| NFR-03 | The My place screen loads in under 2 seconds on a mobile-data connection in a normal test run. | Performance | Should | This week |
+| NFR-04 | Every resident and staff screen scores at least 90 in the Lighthouse accessibility check. | Accessibility | Must | This week |
+| NFR-05 | No password, production credential, or secret key is stored in the repository. | Security | Must | This week |
 
 ## MVP
 

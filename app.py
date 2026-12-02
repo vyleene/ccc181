@@ -16,10 +16,19 @@ from flask import (
     url_for,
 )
 from flask_migrate import Migrate
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
+from api import api
 from models import Service, Ticket, User, db
+from queries import call_next as call_next_ticket
+from queries import (
+    change_ticket_status,
+    daily_summary,
+    departures_by_service,
+    queue_position,
+    services_today,
+    waiting_list,
+)
 
 load_dotenv()
 
@@ -30,11 +39,11 @@ app.config["SQLALCHEMY_ECHO"] = os.environ.get("SQLALCHEMY_ECHO") == "1"
 
 db.init_app(app)
 migrate = Migrate(app, db)
+app.register_blueprint(api)
 
 PH_TIME = timezone(timedelta(hours=8))
 PAGE_SIZE = 10
 STAFF_ACTIONS = {
-    "call": "called",
     "serve": "served",
     "no-show": "no-show",
 }
@@ -81,20 +90,6 @@ def active_services():
     """Return services currently available to residents."""
     statement = db.select(Service).filter_by(active=True).order_by(Service.name)
     return db.session.scalars(statement).all()
-
-
-def people_ahead(ticket):
-    """Count earlier waiting tickets for the same service."""
-    statement = (
-        db.select(func.count())
-        .select_from(Ticket)
-        .where(
-            Ticket.service_id == ticket.service_id,
-            Ticket.status == "waiting",
-            Ticket.created_at < ticket.created_at,
-        )
-    )
-    return db.session.scalar(statement)
 
 
 def session_ticket():
@@ -204,11 +199,13 @@ def join():
 def ticket(ticket_id):
     """Show a resident's ticket and position in line."""
     current_ticket = db.get_or_404(Ticket, ticket_id)
+    position, in_line = queue_position(current_ticket.id)
     return render_template(
         "ticket.html",
         ticket=current_ticket,
         service=current_ticket.service,
-        ahead=people_ahead(current_ticket),
+        position=position,
+        in_line=in_line,
     )
 
 
@@ -216,19 +213,25 @@ def ticket(ticket_id):
 def ticket_status(ticket_id):
     """Return the current ticket status and position as JSON."""
     current_ticket = db.get_or_404(Ticket, ticket_id)
+    position, in_line = queue_position(current_ticket.id)
     return {
         "status": current_ticket.status,
-        "ahead": people_ahead(current_ticket),
+        "position": position,
+        "in_line": in_line,
     }
 
 
 @app.post("/queue/<int:ticket_id>/leave")
 def leave_queue(ticket_id):
     """Mark a waiting ticket as left without deleting its history."""
-    current_ticket = db.get_or_404(Ticket, ticket_id)
-    if current_ticket.status == "waiting":
-        current_ticket.status = "left"
-        db.session.commit()
+    try:
+        current_ticket = change_ticket_status(ticket_id, "left")
+    except ValueError as error:
+        db.session.rollback()
+        flash(str(error), "info")
+        return redirect(url_for("ticket", ticket_id=ticket_id))
+    if current_ticket is None:
+        abort(404)
     if session.get("ticket_id") == ticket_id:
         session.pop("ticket_id", None)
 
@@ -311,21 +314,11 @@ def service_delete(service_id):
 
 @app.get("/staff")
 def staff_dashboard():
-    """Show the staff queue with filtering and pagination."""
+    """Show the active staff queue with filtering and pagination."""
     service_id = request.args.get("service_id", type=int)
     page = max(request.args.get("page", 1, type=int), 1)
 
-    statement = (
-        db.select(Ticket)
-        .where(
-            Ticket.status.in_(["waiting", "called", "served", "no-show", "left"])
-        )
-        .order_by(Ticket.created_at)
-    )
-    if service_id:
-        statement = statement.where(Ticket.service_id == service_id)
-
-    queue = db.session.scalars(statement).all()
+    queue = waiting_list(service_id)
     total_pages = max((len(queue) + PAGE_SIZE - 1) // PAGE_SIZE, 1)
     page = min(page, total_pages)
     start = (page - 1) * PAGE_SIZE
@@ -343,6 +336,29 @@ def staff_dashboard():
     )
 
 
+@app.get("/staff/reports")
+def staff_reports():
+    """Show queue summaries and departures for laundry staff."""
+    return render_template(
+        "reports.html",
+        days=daily_summary(),
+        services=services_today(),
+        departures=departures_by_service(),
+    )
+
+
+@app.post("/staff/call-next")
+def call_next():
+    """Call the next waiting resident for the requested laundry service."""
+    service_id = request.form.get("service_id", type=int)
+    ticket = call_next_ticket(service_id) if service_id else None
+    if ticket is None:
+        flash("No one is waiting for that service.", "info")
+    else:
+        flash(f"Ticket #{ticket.id} called.", "info")
+    return redirect(url_for("staff_dashboard", service_id=service_id))
+
+
 @app.post("/staff/tickets/<int:ticket_id>/<action>")
 def staff_action(ticket_id, action):
     """Apply a staff action to the selected ticket."""
@@ -350,24 +366,15 @@ def staff_action(ticket_id, action):
     if new_status is None:
         abort(404)
 
-    if new_status == "called":
-        current_ticket = db.get_or_404(Ticket, ticket_id)
-        if current_ticket.status != "waiting":
-            flash("That ticket is no longer waiting.", "info")
-            return redirect(
-                url_for(
-                    "staff_dashboard",
-                    service_id=request.args.get("service_id", type=int),
-                )
-            )
-        current_ticket.status = new_status
-        current_ticket.called_at = func.now()
+    try:
+        current_ticket = change_ticket_status(ticket_id, new_status)
+    except ValueError as error:
+        db.session.rollback()
+        flash(str(error), "info")
     else:
-        current_ticket = db.get_or_404(Ticket, ticket_id)
-        current_ticket.status = new_status
-
-    db.session.commit()
-    flash(f"Ticket #{current_ticket.id} marked {new_status}.", "info")
+        if current_ticket is None:
+            abort(404)
+        flash(f"Ticket #{ticket_id} marked {new_status}.", "info")
     return redirect(
         url_for(
             "staff_dashboard",

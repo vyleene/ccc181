@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Staff reports · LaundryQ{% endblock %}
+
+{% block content %}
+  <header class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <h1 class="h2 fw-bold mb-1">Staff reports</h1>
+      <p class="text-secondary mb-0">Laundry queue activity in Philippine time.</p>
+    </div>
+    <a class="btn btn-secondary" href="{{ url_for('staff_dashboard') }}">Back to queue</a>
+  </header>
+
+  <section class="card border-0 shadow-sm mb-4" aria-labelledby="daily-heading">
+    <div class="card-body">
+      <h2 id="daily-heading" class="h5">Daily summary</h2>
+      <p class="text-secondary small">Last 7 days, grouped by the day tickets joined.</p>
+      {% if days %}
+        <div class="table-responsive">
+          <table class="table table-striped align-middle mb-0">
+            <caption class="visually-hidden">Ticket outcomes by join date, last 7 days</caption>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Joined</th>
+                <th scope="col">Served</th>
+                <th scope="col">No-show</th>
+                <th scope="col">Left</th>
+                <th scope="col">Served %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for day in days %}
+                <tr>
+                  <th scope="row">{{ day.day }}</th>
+                  <td>{{ day.joined }}</td>
+                  <td>{{ day.served }}</td>
+                  <td>{{ day.no_show }}</td>
+                  <td>{{ day.left_queue }}</td>
+                  <td>{{ day.served_pct }}%</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-secondary mb-0">No tickets joined in the last 7 days.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card border-0 shadow-sm mb-4" aria-labelledby="services-heading">
+    <div class="card-body">
+      <h2 id="services-heading" class="h5">Today by service</h2>
+      {% if services %}
+        <div class="table-responsive">
+          <table class="table table-striped align-middle mb-0">
+            <caption class="visually-hidden">Tickets joined today and average time until called, including inactive services</caption>
+            <thead>
+              <tr>
+                <th scope="col">Service</th>
+                <th scope="col">Tickets</th>
+                <th scope="col">Average wait until called</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for service in services %}
+                <tr>
+                  <th scope="row">{{ service.name }}</th>
+                  <td>{{ service.tickets }}</td>
+                  <td>{% if service.avg_wait is not none %}{{ (service.avg_wait.total_seconds() // 60)|int }} min{% else %}—{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-secondary mb-0">No laundry services yet.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card border-0 shadow-sm" aria-labelledby="departures-heading">
+    <div class="card-body">
+      <h2 id="departures-heading" class="h5">Left before being served</h2>
+      <p class="text-secondary small">Last 7 days, grouped by the day residents left.</p>
+      {% if departures %}
+        <div class="table-responsive">
+          <table class="table table-striped align-middle mb-0">
+            <caption class="visually-hidden">Residents who left by departure date and laundry service</caption>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Service</th>
+                <th scope="col">Left</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for departure in departures %}
+                <tr>
+                  <th scope="row">{{ departure.day }}</th>
+                  <td>{{ departure.service }}</td>
+                  <td>{{ departure.left_queue }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-secondary mb-0">No residents left the queue in the last 7 days.</p>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

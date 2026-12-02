@@ -1,0 +1,201 @@
+Running your collection...
+Generating run output...
+  Sub-folder C:\Users\Lukas\Documents\School\LaundryQ\cli-report
+postman
+
+LaundryQ
+
+Root 01 Create service
+
+  POST http://127.0.0.1:5000/api/v1/services [201 CREATED, 271 B, 71 ms]
+  Pass  HTTP 201
+  Pass  Response body
+  Pass  Location header
+
+Root 02 Reject invalid service
+
+  POST http://127.0.0.1:5000/api/v1/services [422 UNPROCESSABLE ENTITY, 333 B, 6 ms]
+  Pass  HTTP 422
+  Pass  JSON error
+
+Root 03 List services
+
+  GET http://127.0.0.1:5000/api/v1/services [200 OK, 409 B, 17 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 04 Reject service filter
+
+  GET http://127.0.0.1:5000/api/v1/services?active=invalid [400 BAD REQUEST, 240 B, 7 ms]
+  Pass  HTTP 400
+  Pass  JSON error
+
+Root 05 Read service
+
+  GET http://127.0.0.1:5000/api/v1/services/8 [200 OK, 236 B, 11 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 06 Missing service
+
+  GET http://127.0.0.1:5000/api/v1/services/0 [404 NOT FOUND, 210 B, 14 ms]
+  Pass  HTTP 404
+  Pass  JSON error
+
+Root 07 Rename service
+
+  PATCH http://127.0.0.1:5000/api/v1/services/8 [200 OK, 244 B, 18 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 08 Reject service change
+
+  PATCH http://127.0.0.1:5000/api/v1/services/8 [422 UNPROCESSABLE ENTITY, 267 B, 17 ms]
+  Pass  HTTP 422
+  Pass  JSON error
+
+Root 09 Create ticket
+
+  POST http://127.0.0.1:5000/api/v1/tickets [201 CREATED, 495 B, 43 ms]
+  Pass  HTTP 201
+  Pass  Response body
+  Pass  Location header
+
+Root 10 Reject invalid ticket
+
+  POST http://127.0.0.1:5000/api/v1/tickets [422 UNPROCESSABLE ENTITY, 397 B, 5 ms]
+  Pass  HTTP 422
+  Pass  JSON error
+
+Root 11 List waiting tickets
+
+  GET http://127.0.0.1:5000/api/v1/tickets?status=waiting&service_id=8&limit=2&offset=0 [200 OK, 502 B, 21 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 12 Reject ticket filter
+
+  GET http://127.0.0.1:5000/api/v1/tickets?status=nope [400 BAD REQUEST, 225 B, 4 ms]
+  Pass  HTTP 400
+  Pass  JSON error
+
+Root 13 Read ticket
+
+  GET http://127.0.0.1:5000/api/v1/tickets/120 [200 OK, 459 B, 15 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 14 Missing ticket
+
+  GET http://127.0.0.1:5000/api/v1/tickets/0 [404 NOT FOUND, 210 B, 10 ms]
+  Pass  HTTP 404
+  Pass  JSON error
+
+Root 15 Reject waiting to served
+
+  PATCH http://127.0.0.1:5000/api/v1/tickets/120 [409 CONFLICT, 231 B, 13 ms]
+  Pass  HTTP 409
+  Pass  JSON error
+
+Root 16 Call next
+
+  POST http://127.0.0.1:5000/api/v1/services/8/call-next [200 OK, 494 B, 24 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 17 Empty queue
+
+  POST http://127.0.0.1:5000/api/v1/services/8/call-next [409 CONFLICT, 233 B, 12 ms]
+  Pass  HTTP 409
+  Pass  JSON error
+
+Root 18 Serve ticket
+
+  PATCH http://127.0.0.1:5000/api/v1/tickets/120 [200 OK, 524 B, 32 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 19 Find resident
+
+  GET http://127.0.0.1:5000/api/v1/residents?q=09464718433 [200 OK, 297 B, 16 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 20 Reject resident paging
+
+  GET http://127.0.0.1:5000/api/v1/residents?limit=0 [400 BAD REQUEST, 237 B, 8 ms]
+  Pass  HTTP 400
+  Pass  JSON error
+
+Root 21 Correct resident
+
+  PATCH http://127.0.0.1:5000/api/v1/residents/9 [200 OK, 262 B, 14 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+Root 22 Reject resident change
+
+  PATCH http://127.0.0.1:5000/api/v1/residents/9 [422 UNPROCESSABLE ENTITY, 291 B, 11 ms]
+  Pass  HTTP 422
+  Pass  JSON error
+
+Root 23 Delete ticket
+
+  DELETE http://127.0.0.1:5000/api/v1/tickets/120 [204 NO CONTENT, 162 B, 12 ms]
+  Pass  HTTP 204
+  Pass  Empty body
+
+Root 24 Delete missing ticket
+
+  DELETE http://127.0.0.1:5000/api/v1/tickets/120 [404 NOT FOUND, 210 B, 11 ms]
+  Pass  HTTP 404
+  Pass  JSON error
+
+Root 25 Reject malformed JSON
+
+  POST http://127.0.0.1:5000/api/v1/tickets [400 BAD REQUEST, 230 B, 4 ms]
+  Pass  HTTP 400
+  Pass  JSON error
+
+Root 26 Unknown API path
+
+  GET http://127.0.0.1:5000/api/v1/not-a-resource [404 NOT FOUND, 210 B, 4 ms]
+  Pass  HTTP 404
+  Pass  JSON error
+
+Root 27 Wrong method
+
+  PUT http://127.0.0.1:5000/api/v1/tickets [405 METHOD NOT ALLOWED, 261 B, 5 ms]
+  Pass  HTTP 405
+  Pass  JSON error
+
+Root 28 Disable test service
+
+  PATCH http://127.0.0.1:5000/api/v1/services/8 [200 OK, 245 B, 14 ms]
+  Pass  HTTP 200
+  Pass  Response body
+
+---------------------------------------------------------------------
+|                         |           executed |             failed |
+--------------------------+--------------------+---------------------
+|              iterations |                  1 |                  0 |
+--------------------------+--------------------+---------------------
+|                requests |                 28 |                  0 |
+--------------------------+--------------------+---------------------
+|            test-scripts |                 28 |                  0 |
+--------------------------+--------------------+---------------------
+|      prerequest-scripts |                  1 |                  0 |
+--------------------------+--------------------+---------------------
+|              assertions |                 58 |                  0 |
+---------------------------------------------------------------------
+| total run duration: 2.3 s                                         |
+---------------------------------------------------------------------
+| total data received: 3.38 KB (approx)                             |
+---------------------------------------------------------------------
+| average response time: 15 ms [min: 4 ms, max: 71 ms, s.d.: 13 ms] |
+---------------------------------------------------------------------
+
+Pass Output generated
+  Folder: C:\Users\Lukas\Documents\School\LaundryQ\cli-report
+    Sub-folder laundryq-2026-12-02-10-41-41.collection-run-summary.yaml
+    Sub-folder laundryq-2026-12-02-10-41-41.collection-run-executions.yaml
