@@ -6,7 +6,7 @@
 - **Full name:** Luke Ryan C. Ruaya
 - **Student ID / section:** 2024-1557 / CS3A
 - **Date:** 2 December 2026
-- **Pull request:** Pending: add the actual Week 6 pull request URL before submission.
+- **Pull request:** [#6](https://github.com/vyleene/ccc181/pull/6)
 
 ## Plan
 
